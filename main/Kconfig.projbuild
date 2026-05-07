@@ -1,0 +1,577 @@
+menu "EchoMate"
+
+    config ECHOMATE_ENABLE_CAMERA_DRIVER
+        bool "Enable real camera driver path"
+        default n
+
+    config ECHOMATE_ENABLE_AUDIO_DRIVER
+        bool "Enable real I2S audio driver path"
+        default n
+
+    config ECHOMATE_ENABLE_SERVO
+        bool "Enable servo PWM output"
+        default n
+
+    config ECHOMATE_ENABLE_WIFI
+        bool "Enable Wi-Fi initialization"
+        default n
+
+    config ECHOMATE_ENABLE_LVGL
+        bool "Enable LVGL UI path"
+        default n
+
+    config ECHOMATE_ENABLE_LCD_MIPI_DSI
+        bool "Enable ESP32-P4 Function EV Board 1024x600 MIPI-DSI LCD"
+        default n
+        help
+            Initializes the 7-inch 1024x600 EK79007 MIPI-DSI display used by
+            ESP32-P4-Function_EV_Board.
+
+    config ECHOMATE_LCD_TEST_PATTERN
+        bool "Show MIPI-DSI LCD test pattern after init"
+        depends on ECHOMATE_ENABLE_LCD_MIPI_DSI
+        default y
+
+    config ECHOMATE_LCD_DPI_CLK_MHZ
+        int "MIPI-DSI LCD DPI clock in MHz"
+        depends on ECHOMATE_ENABLE_LCD_MIPI_DSI
+        default 52
+        range 10 120
+
+    config ECHOMATE_LCD_H_RES
+        int "LCD horizontal resolution"
+        depends on ECHOMATE_ENABLE_LCD_MIPI_DSI
+        default 1024
+
+    config ECHOMATE_LCD_V_RES
+        int "LCD vertical resolution"
+        depends on ECHOMATE_ENABLE_LCD_MIPI_DSI
+        default 600
+
+    config ECHOMATE_LCD_LDO_CHAN
+        int "MIPI DSI PHY LDO channel"
+        depends on ECHOMATE_ENABLE_LCD_MIPI_DSI
+        default 3
+
+    config ECHOMATE_LCD_LDO_MV
+        int "MIPI DSI PHY LDO voltage in mV"
+        depends on ECHOMATE_ENABLE_LCD_MIPI_DSI
+        default 2500
+        range 1800 3300
+
+    config ECHOMATE_ENABLE_ESP_WHO
+        bool "Enable ESP-WHO vision path"
+        default n
+        help
+            Enables the experimental ESP-WHO face detection integration hook.
+            Keep this disabled for the stable LCD/camera bring-up firmware.
+            The model increases firmware size and should be used with a larger
+            flash partition table.
+
+    config ECHOMATE_ESP_WHO_WAIT_UI_READY
+        bool "Delay ESP-WHO init until UI is ready"
+        depends on ECHOMATE_ENABLE_ESP_WHO
+        default y
+        help
+            Waits for the LCD/UI ready event before constructing the ESP-WHO
+            model. This keeps the board visually recoverable if model init is
+            slow or fails.
+
+    config ECHOMATE_ESP_WHO_INIT_DELAY_MS
+        int "ESP-WHO extra init delay after UI ready in milliseconds"
+        depends on ECHOMATE_ENABLE_ESP_WHO
+        default 1500
+        range 0 10000
+        help
+            Additional delay before ESP-WHO model construction. This lets the
+            LCD, touch, camera status, and heap display settle first.
+
+    config ECHOMATE_ESP_WHO_INFERENCE_INTERVAL
+        int "ESP-WHO inference interval in camera frames"
+        depends on ECHOMATE_ENABLE_ESP_WHO
+        default 10
+        range 1 30
+        help
+            Runs the real ESP-WHO detector every N camera frames and reuses the
+            latest result between runs. This protects preview smoothness while
+            validating model behavior.
+
+    config ECHOMATE_ESP_WHO_MIN_CONFIDENCE
+        int "ESP-WHO minimum accepted confidence"
+        depends on ECHOMATE_ENABLE_ESP_WHO
+        default 88
+        range 1 100
+        help
+            Rejects low-score ESP-WHO candidates before they enter smoothing.
+
+    config ECHOMATE_ESP_WHO_MIN_BOX_PERCENT
+        int "ESP-WHO minimum face box area percent"
+        depends on ECHOMATE_ENABLE_ESP_WHO
+        default 3
+        range 1 30
+        help
+            Rejects boxes that are too small relative to the model input.
+
+    config ECHOMATE_ESP_WHO_MAX_BOX_PERCENT
+        int "ESP-WHO maximum face box area percent"
+        depends on ECHOMATE_ENABLE_ESP_WHO
+        default 82
+        range 20 100
+        help
+            Rejects boxes that are implausibly large relative to the model input.
+
+    config ECHOMATE_ESP_WHO_MIN_ASPECT_Q8
+        int "ESP-WHO minimum face aspect ratio in Q8"
+        depends on ECHOMATE_ENABLE_ESP_WHO
+        default 140
+        range 64 256
+        help
+            Minimum accepted width/height ratio multiplied by 256.
+
+    config ECHOMATE_ESP_WHO_MAX_ASPECT_Q8
+        int "ESP-WHO maximum face aspect ratio in Q8"
+        depends on ECHOMATE_ENABLE_ESP_WHO
+        default 390
+        range 256 768
+        help
+            Maximum accepted width/height ratio multiplied by 256.
+
+    config ECHOMATE_ESP_WHO_ENABLE_ROI_CHECK
+        bool "Enable ESP-WHO face ROI validation"
+        depends on ECHOMATE_ENABLE_ESP_WHO
+        default y
+        help
+            Validates the detected face box with lightweight brightness,
+            contrast, and color-balance checks before publishing the result.
+
+    config ECHOMATE_ESP_WHO_ROI_MIN_LUMA
+        int "ESP-WHO ROI minimum luma"
+        depends on ECHOMATE_ESP_WHO_ENABLE_ROI_CHECK
+        default 12
+        range 0 255
+
+    config ECHOMATE_ESP_WHO_ROI_MAX_LUMA
+        int "ESP-WHO ROI maximum luma"
+        depends on ECHOMATE_ESP_WHO_ENABLE_ROI_CHECK
+        default 250
+        range 0 255
+
+    config ECHOMATE_ESP_WHO_ROI_MIN_CONTRAST
+        int "ESP-WHO ROI minimum luma contrast"
+        depends on ECHOMATE_ESP_WHO_ENABLE_ROI_CHECK
+        default 6
+        range 0 255
+
+    config ECHOMATE_ESP_WHO_ROI_MAX_CHANNEL_SPREAD
+        int "ESP-WHO ROI maximum average channel spread"
+        depends on ECHOMATE_ESP_WHO_ENABLE_ROI_CHECK
+        default 180
+        range 0 255
+        help
+            Rejects candidates with extreme average RGB channel imbalance.
+
+    config ECHOMATE_ENABLE_EXPRESSION_HEURISTIC
+        bool "Enable lightweight expression heuristic"
+        depends on ECHOMATE_ENABLE_ESP_WHO
+        default y
+        help
+            Uses low-cost face ROI brightness and contrast features as a
+            placeholder for happy/neutral/sad expression output.
+
+    choice ECHOMATE_EXPRESSION_BACKEND
+        prompt "Expression recognition backend"
+        depends on ECHOMATE_ENABLE_ESP_WHO
+        default ECHOMATE_EXPRESSION_BACKEND_HEURISTIC
+        help
+            Selects the expression adapter backend. Keep the heuristic backend
+            as the default until a real ESP-DL expression model is added.
+
+        config ECHOMATE_EXPRESSION_BACKEND_HEURISTIC
+            bool "Heuristic ROI expression backend"
+            depends on ECHOMATE_ENABLE_EXPRESSION_HEURISTIC
+
+        config ECHOMATE_EXPRESSION_BACKEND_ESP_DL
+            bool "ESP-DL expression backend hook"
+            depends on ECHOMATE_ENABLE_ESP_DL
+
+        config ECHOMATE_EXPRESSION_BACKEND_STUB
+            bool "Expression backend disabled"
+    endchoice
+
+    config ECHOMATE_EXPRESSION_HAPPY_MIN_CONFIDENCE
+        int "Expression heuristic happy minimum face confidence"
+        depends on ECHOMATE_ENABLE_EXPRESSION_HEURISTIC
+        default 95
+        range 1 100
+
+    config ECHOMATE_EXPRESSION_HAPPY_MIN_CONTRAST
+        int "Expression heuristic happy minimum ROI contrast"
+        depends on ECHOMATE_ENABLE_EXPRESSION_HEURISTIC
+        default 42
+        range 0 255
+
+    config ECHOMATE_EXPRESSION_HAPPY_LOWER_DARK_DELTA
+        int "Expression heuristic happy lower-face luma delta"
+        depends on ECHOMATE_ENABLE_EXPRESSION_HEURISTIC
+        default 4
+        range 0 64
+
+    config ECHOMATE_EXPRESSION_HAPPY_MIN_LOWER_CONTRAST
+        int "Expression heuristic happy lower-face minimum contrast"
+        depends on ECHOMATE_ENABLE_EXPRESSION_HEURISTIC
+        default 42
+        range 0 255
+
+    config ECHOMATE_EXPRESSION_HAPPY_MIN_MOUTH_CONTRAST
+        int "Expression heuristic happy mouth-band minimum contrast"
+        depends on ECHOMATE_ENABLE_EXPRESSION_HEURISTIC
+        default 60
+        range 0 255
+
+    config ECHOMATE_EXPRESSION_HAPPY_MOUTH_PROMINENCE
+        int "Expression heuristic happy mouth-band contrast prominence"
+        depends on ECHOMATE_ENABLE_EXPRESSION_HEURISTIC
+        default 18
+        range 0 255
+
+    config ECHOMATE_EXPRESSION_HAPPY_MOUTH_OVER_LOWER
+        int "Expression heuristic happy mouth over lower-face contrast"
+        depends on ECHOMATE_ENABLE_EXPRESSION_HEURISTIC
+        default 12
+        range 0 255
+        help
+            Requires the focused mouth-band contrast to exceed the whole
+            lower-face contrast by this margin. This suppresses neutral faces
+            where lips, chin, or lighting make the entire lower face textured.
+
+    config ECHOMATE_EXPRESSION_HAPPY_BROAD_MIN_UPPER_CONTRAST
+        int "Expression heuristic broad-smile upper-face minimum contrast"
+        depends on ECHOMATE_ENABLE_EXPRESSION_HEURISTIC
+        default 220
+        range 0 255
+        help
+            Enables a second HAPPY path for camera samples where a smile raises
+            broad face contrast instead of making the focused mouth band stand
+            out above the whole lower face.
+
+    config ECHOMATE_EXPRESSION_HAPPY_BROAD_MIN_LOWER_CONTRAST
+        int "Expression heuristic broad-smile lower-face minimum contrast"
+        depends on ECHOMATE_ENABLE_EXPRESSION_HEURISTIC
+        default 230
+        range 0 255
+
+    config ECHOMATE_EXPRESSION_HAPPY_BROAD_MIN_MOUTH_CONTRAST
+        int "Expression heuristic broad-smile mouth-band minimum contrast"
+        depends on ECHOMATE_ENABLE_EXPRESSION_HEURISTIC
+        default 160
+        range 0 255
+
+    config ECHOMATE_EXPRESSION_SAD_MAX_LUMA
+        int "Expression heuristic sad maximum ROI luma"
+        depends on ECHOMATE_ENABLE_EXPRESSION_HEURISTIC
+        default 48
+        range 0 255
+
+    config ECHOMATE_EXPRESSION_SAD_MAX_CONTRAST
+        int "Expression heuristic sad maximum ROI contrast"
+        depends on ECHOMATE_ENABLE_EXPRESSION_HEURISTIC
+        default 18
+        range 0 255
+
+    config ECHOMATE_EXPRESSION_NON_NEUTRAL_CONFIRM_FRAMES
+        int "Expression non-neutral confirmation frames"
+        depends on ECHOMATE_ENABLE_EXPRESSION_HEURISTIC
+        default 4
+        range 1 8
+        help
+            Requires this many consecutive HAPPY or SAD inference results before
+            publishing a non-neutral expression. This reduces occasional
+            single-frame expression flicker from the lightweight ROI heuristic.
+
+    config ECHOMATE_EXPRESSION_NEUTRAL_CONFIRM_FRAMES
+        int "Expression neutral confirmation frames"
+        depends on ECHOMATE_ENABLE_EXPRESSION_HEURISTIC
+        default 3
+        range 1 8
+        help
+            Requires this many consecutive NEUTRAL inference results before
+            leaving a published non-neutral expression. This adds hysteresis
+            when raw expression scores sit near a threshold.
+
+    config ECHOMATE_EXPRESSION_HOLD_FRAMES
+        int "Expression hold frames"
+        depends on ECHOMATE_ENABLE_EXPRESSION_HEURISTIC
+        default 0
+        range 0 8
+        help
+            Keeps the last published non-neutral expression for a small number
+            of neutral inference results to avoid UI flicker.
+
+    config ECHOMATE_EXPRESSION_ESP_DL_INPUT_WIDTH
+        int "ESP-DL expression model input width"
+        depends on ECHOMATE_EXPRESSION_BACKEND_ESP_DL
+        default 96
+        range 32 224
+        help
+            Expected face crop width for the experimental expression model.
+
+    config ECHOMATE_EXPRESSION_ESP_DL_INPUT_HEIGHT
+        int "ESP-DL expression model input height"
+        depends on ECHOMATE_EXPRESSION_BACKEND_ESP_DL
+        default 96
+        range 32 224
+        help
+            Expected face crop height for the experimental expression model.
+
+    config ECHOMATE_EXPRESSION_ESP_DL_INPUT_RGB888
+        bool "Use RGB888 input for ESP-DL expression model"
+        depends on ECHOMATE_EXPRESSION_BACKEND_ESP_DL
+        default y
+        help
+            Uses RGB888 face crops for the expression classifier. Disable only
+            for a GRAY8 model to reduce memory bandwidth.
+
+    config ECHOMATE_EXPRESSION_ESP_DL_MIN_CONFIDENCE
+        int "ESP-DL expression minimum class confidence"
+        depends on ECHOMATE_EXPRESSION_BACKEND_ESP_DL
+        default 55
+        range 1 100
+        help
+            Class scores below this threshold are published as NEUTRAL.
+
+    config ECHOMATE_EXPRESSION_SAMPLE_LOG_ENABLE
+        bool "Log compact expression ROI samples"
+        depends on ECHOMATE_ENABLE_ESP_WHO
+        default n
+        help
+            Emits compact face ROI sample signatures to the serial log for
+            expression model dataset capture and model validation. Keep this
+            disabled in normal firmware because it adds log traffic.
+
+    config ECHOMATE_EXPRESSION_SAMPLE_LOG_PERIOD_MS
+        int "Expression ROI sample log period in milliseconds"
+        depends on ECHOMATE_EXPRESSION_SAMPLE_LOG_ENABLE
+        default 1000
+        range 100 10000
+
+    config ECHOMATE_EXPRESSION_SAMPLE_GRID_SIZE
+        int "Expression ROI sample grid size"
+        depends on ECHOMATE_EXPRESSION_SAMPLE_LOG_ENABLE
+        default 8
+        range 4 16
+        help
+            A grid size of 8 logs 64 luma values as 128 hex characters.
+
+    config ECHOMATE_ENABLE_ESP_DL
+        bool "Enable ESP-DL model path"
+        default n
+        help
+            Enables the ESP-DL model integration hook. This requires an ESP-DL
+            component to be available to the ESP-IDF component resolver.
+
+    choice ECHOMATE_FACE_DETECTOR_BACKEND
+        prompt "Face detector backend"
+        default ECHOMATE_FACE_DETECTOR_HEURISTIC
+        help
+            Selects the logical face detector backend used by the vision
+            adapter. ESP-WHO/ESP-DL entries are integration hooks until those
+            external model components are added to the project.
+
+        config ECHOMATE_FACE_DETECTOR_HEURISTIC
+            bool "Heuristic lightweight detector"
+
+        config ECHOMATE_FACE_DETECTOR_ESP_WHO
+            bool "ESP-WHO detector hook"
+            depends on ECHOMATE_ENABLE_ESP_WHO
+
+        config ECHOMATE_FACE_DETECTOR_ESP_DL
+            bool "ESP-DL detector hook"
+            depends on ECHOMATE_ENABLE_ESP_DL
+    endchoice
+
+    config ECHOMATE_FACE_HEURISTIC_MIN_LUMA
+        int "Heuristic face detector minimum luma"
+        default 22
+        range 0 255
+
+    config ECHOMATE_FACE_HEURISTIC_MIN_CONTRAST
+        int "Heuristic face detector minimum contrast"
+        default 12
+        range 0 255
+
+    config ECHOMATE_FACE_HEURISTIC_MIN_CENTER_CONTRAST
+        int "Heuristic face detector minimum center contrast"
+        default 14
+        range 0 255
+
+    config ECHOMATE_CAMERA_FPS
+        int "Camera task frame rate"
+        default 30
+        range 1 30
+
+    config ECHOMATE_CAMERA_TARGET_WIDTH
+        int "Camera target capture width"
+        depends on ECHOMATE_ENABLE_CAMERA_DRIVER
+        default 640
+        range 160 1920
+        help
+            Preferred camera capture width. The driver enumerates supported
+            modes and picks the closest match.
+
+    config ECHOMATE_CAMERA_TARGET_HEIGHT
+        int "Camera target capture height"
+        depends on ECHOMATE_ENABLE_CAMERA_DRIVER
+        default 480
+        range 120 1080
+        help
+            Preferred camera capture height. Lower capture resolution helps
+            keep the live preview responsive on ESP32-P4.
+
+    config ECHOMATE_CAMERA_PREVIEW_FPS
+        int "LCD camera preview frame rate"
+        depends on ECHOMATE_ENABLE_LCD_MIPI_DSI
+        default 30
+        range 1 30
+        help
+            Limits the small grayscale camera preview refresh rate. The camera
+            capture task can run faster; the UI keeps only the latest frame.
+
+    config ECHOMATE_VISION_INPUT_WIDTH
+        int "Vision AI input width"
+        default 96
+        range 32 224
+        help
+            Width of the low-memory GRAY8 frame passed to the local vision
+            model adapter. Keep this small for real-time edge inference.
+
+    config ECHOMATE_VISION_INPUT_HEIGHT
+        int "Vision AI input height"
+        default 96
+        range 32 224
+        help
+            Height of the low-memory GRAY8 frame passed to the local vision
+            model adapter. Common tiny face/expression models use 96x96 or
+            112x112 inputs.
+
+    choice ECHOMATE_VISION_MODEL_PIXEL_FORMAT
+        prompt "Vision AI model input pixel format"
+        default ECHOMATE_VISION_MODEL_INPUT_GRAY8
+        help
+            Selects the compact frame format sent to the model adapter. GRAY8
+            is the stable low-memory path. RGB888 is reserved for validating
+            real ESP-WHO/ESP-DL models that expect color input.
+
+        config ECHOMATE_VISION_MODEL_INPUT_GRAY8
+            bool "GRAY8"
+
+        config ECHOMATE_VISION_MODEL_INPUT_RGB888
+            bool "RGB888"
+    endchoice
+
+    config ECHOMATE_VISION_WARN_INFERENCE_MS
+        int "Vision inference warning threshold in milliseconds"
+        default 100
+        range 1 1000
+        help
+            Logs a warning when one vision inference cycle exceeds this
+            threshold. Keep this near the real-time response budget.
+
+    config ECHOMATE_VISION_WARN_STALE_FRAMES
+        int "Vision stale frame warning threshold"
+        default 0
+        range 0 100
+        help
+            Logs a warning when the vision task drops more stale frames than
+            this threshold while keeping only the latest camera frame.
+
+    config ECHOMATE_VISION_FACE_CONFIRM_FRAMES
+        int "Face detection confirmation frames"
+        default 2
+        range 1 10
+        help
+            Requires this many consecutive face detections before publishing a
+            face result. This reduces jitter from lightweight or edge models.
+
+    config ECHOMATE_VISION_FACE_HOLD_FRAMES
+        int "Face detection hold frames"
+        default 4
+        range 0 30
+        help
+            Keeps the last confirmed face for this many missed frames. This
+            prevents single-frame detector misses from flickering the UI and
+            emotion state.
+
+    config ECHOMATE_VISION_FACE_SMOOTH_Q8
+        int "Face box smoothing factor in Q8"
+        default 96
+        range 1 256
+        help
+            Exponential smoothing factor for face confidence and box position.
+            256 means no smoothing; lower values make the box steadier.
+
+    config ECHOMATE_CAMERA_RAW_BLACK_LEVEL
+        int "Camera RAW black level for preview"
+        depends on ECHOMATE_ENABLE_CAMERA_DRIVER
+        default 16
+        range 0 64
+        help
+            Black level subtracted from RAW8 camera samples before the lightweight
+            preview color conversion. This only affects the LCD preview.
+
+    choice ECHOMATE_CAMERA_BAYER_PATTERN
+        prompt "Camera RAW Bayer pattern for preview"
+        depends on ECHOMATE_ENABLE_CAMERA_DRIVER
+        default ECHOMATE_CAMERA_BAYER_BGGR
+        help
+            Select the RAW8 Bayer order used by the lightweight LCD preview
+            converter. If preview colors look swapped, try another pattern.
+
+        config ECHOMATE_CAMERA_BAYER_BGGR
+            bool "BGGR"
+        config ECHOMATE_CAMERA_BAYER_GBRG
+            bool "GBRG"
+        config ECHOMATE_CAMERA_BAYER_GRBG
+            bool "GRBG"
+        config ECHOMATE_CAMERA_BAYER_RGGB
+            bool "RGGB"
+    endchoice
+
+    config ECHOMATE_AUDIO_SAMPLE_RATE
+        int "Audio sample rate"
+        default 16000
+        range 8000 48000
+
+    config ECHOMATE_LOUD_AMPLITUDE
+        int "Loud audio amplitude threshold"
+        default 22000
+        range 1000 32767
+
+    config ECHOMATE_LONELY_TIMEOUT_MS
+        int "Lonely timeout in milliseconds"
+        default 10000
+        range 1000 600000
+
+    config ECHOMATE_SLEEPY_TIMEOUT_MS
+        int "Sleepy timeout in milliseconds"
+        default 20000
+        range 1000 600000
+
+    config ECHOMATE_SERVO0_GPIO
+        int "Servo 0 GPIO"
+        default -1
+
+    config ECHOMATE_SERVO1_GPIO
+        int "Servo 1 GPIO"
+        default -1
+
+    config ECHOMATE_SERVO_MIN_US
+        int "Servo minimum pulse width"
+        default 500
+        range 300 1200
+
+    config ECHOMATE_SERVO_MAX_US
+        int "Servo maximum pulse width"
+        default 2500
+        range 1800 3000
+
+endmenu
